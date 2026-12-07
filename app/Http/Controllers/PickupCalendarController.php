@@ -36,6 +36,7 @@ class PickupCalendarController extends Controller
 
         $orders = (clone $activeOrders)
             ->where('expected_on', '>=', $firstDate)
+            // Izključimo ponedeljek naslednjega tedna in tako zajamemo vso nedeljo.
             ->where('expected_on', '<', $nextWeek)
             ->with(['bicycle:id,name', 'assignee:id,name'])
             ->orderBy('expected_on')->orderBy('id')
