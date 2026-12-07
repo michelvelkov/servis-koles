@@ -28,15 +28,27 @@ class PickupCalendarController extends Controller
         $mechanic = $request->user()->role === 'serviser';
         $mine = $mechanic && $request->boolean('moji');
         $sunday = $monday->addDays(6);
-        $orders = ServiceOrder::query()
+        $firstDate = $monday->toDateString();
+        $nextWeek = $monday->addWeek()->toDateString();
+        $activeOrders = ServiceOrder::query()
             ->where('status', '!=', OrderStatus::HandedOver)
-            ->where('expected_on', '>=', $monday->toDateString())
-            ->where('expected_on', '<', $monday->addWeek()->toDateString())
-            ->when($mine, fn ($query) => $query->where('assigned_to', $request->user()->id))
+            ->when($mine, fn ($query) => $query->where('assigned_to', $request->user()->id));
+
+        $orders = (clone $activeOrders)
+            ->where('expected_on', '>=', $firstDate)
+            ->where('expected_on', '<', $nextWeek)
             ->with(['bicycle:id,name', 'assignee:id,name'])
             ->orderBy('expected_on')->orderBy('id')
             ->get(['id', 'bicycle_id', 'assigned_to', 'expected_on', 'status', 'decision'])
             ->groupBy(fn (ServiceOrder $order) => $order->expected_on->toDateString());
+
+        $previousPickup = $nextPickup = null;
+        if ($orders->isEmpty()) {
+            $previousPickup = (clone $activeOrders)->where('expected_on', '<', $firstDate)
+                ->latest('expected_on')->first(['expected_on'])?->expected_on;
+            $nextPickup = (clone $activeOrders)->where('expected_on', '>=', $nextWeek)
+                ->oldest('expected_on')->first(['expected_on'])?->expected_on;
+        }
 
         return view('orders.calendar', [
             'monday' => $monday,
@@ -44,6 +56,8 @@ class PickupCalendarController extends Controller
             'days' => collect(range(0, 6))->map(fn (int $offset) => $monday->addDays($offset)->locale('sl')),
             'today' => $today,
             'ordersByDay' => $orders,
+            'previousPickup' => $previousPickup,
+            'nextPickup' => $nextPickup,
             'mechanic' => $mechanic,
             'mine' => $mine,
         ]);

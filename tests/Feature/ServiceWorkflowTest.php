@@ -421,6 +421,38 @@ class ServiceWorkflowTest extends TestCase
         $this->get(route('orders.calendar', ['teden' => '2026-02-31']))->assertOk();
     }
 
+    public function test_empty_calendar_week_links_to_the_nearest_pickups_in_the_selected_scope(): void
+    {
+        $intake = User::where('email', 'neza@servis.test')->firstOrFail();
+        $rok = User::where('email', 'rok@servis.test')->firstOrFail();
+        $gap = today()->startOfWeek()->addWeeks(4);
+        $previous = $gap->copy()->subDays(3)->toDateString();
+        $nextForMiha = $gap->copy()->addDays(10)->toDateString();
+        $nextForRok = $gap->copy()->addDays(17)->toDateString();
+        $closedDate = $gap->copy()->addDays(8)->toDateString();
+
+        Bicycle::where('name', 'Gorsko kolo')->firstOrFail()->orders()->update(['expected_on' => $previous]);
+        Bicycle::where('name', 'Treking kolo')->firstOrFail()->orders()->update(['expected_on' => $nextForMiha]);
+        Bicycle::where('name', 'Cestno kolo')->firstOrFail()->orders()->update(['expected_on' => $nextForRok]);
+        ServiceOrder::where('status', OrderStatus::HandedOver)->update(['expected_on' => $closedDate]);
+
+        $view = ['teden' => $gap->toDateString()];
+        $this->actingAs($intake)->get(route('orders.calendar', $view))->assertOk()
+            ->assertSee('V tem tednu ni dogovorjenih prevzemov.')
+            ->assertSee(route('orders.calendar', ['teden' => $previous]))
+            ->assertSee(route('orders.calendar', ['teden' => $nextForMiha]))
+            ->assertDontSee(route('orders.calendar', ['teden' => $closedDate]));
+
+        $this->actingAs($rok)->get(route('orders.calendar', [...$view, 'moji' => 1]))->assertOk()
+            ->assertSee(route('orders.calendar', ['moji' => 1, 'teden' => $previous]))
+            ->assertSee(route('orders.calendar', ['moji' => 1, 'teden' => $nextForRok]))
+            ->assertDontSee(route('orders.calendar', ['moji' => 1, 'teden' => $nextForMiha]));
+
+        $this->get(route('orders.calendar', ['moji' => 1, 'teden' => $nextForRok]))->assertOk()
+            ->assertSee('Cestno kolo')
+            ->assertDontSee('Najbližji roki');
+    }
+
     public function test_existing_demo_email_is_renamed_without_changing_the_employee_id(): void
     {
         $miha = User::where('email', 'miha@servis.test')->firstOrFail();

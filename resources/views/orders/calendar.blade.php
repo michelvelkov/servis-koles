@@ -27,7 +27,17 @@
             </nav>
         </div>
         @if ($ordersByDay->isEmpty())
-            <p class="empty">V tem tednu ni dogovorjenih prevzemov.</p>
+            <p class="empty">{{ $mine ? 'Ta teden nimaš dogovorjenih prevzemov.' : 'V tem tednu ni dogovorjenih prevzemov.' }}</p>
+            @if ($previousPickup || $nextPickup)
+                <nav class="actions" aria-label="Najbližji roki">
+                    @if ($previousPickup)
+                        <a class="button" href="{{ route('orders.calendar', [...$scope, 'teden' => $previousPickup->toDateString()]) }}">Prejšnji rok · {{ $previousPickup->format('j. n. Y') }}</a>
+                    @endif
+                    @if ($nextPickup)
+                        <a class="button" href="{{ route('orders.calendar', [...$scope, 'teden' => $nextPickup->toDateString()]) }}">Naslednji rok · {{ $nextPickup->format('j. n. Y') }}</a>
+                    @endif
+                </nav>
+            @endif
         @else
             <div class="calendar-week">
                 @foreach ($days as $day)
